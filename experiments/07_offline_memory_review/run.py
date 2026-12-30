@@ -1,4 +1,4 @@
-"""Experiment 05: Out-of-band 'dreaming' consolidation & rollback.
+"""Layer 7 experiment: Offline shared memory review ('dreaming') with rollback.
 
 Scenario (ride-sharing assistant: Personal vs Business + FinOps):
 Northwind users complete 13 sessions that write isolated session journals
@@ -225,7 +225,7 @@ def run_experiment() -> Dict[str, Any]:
     rollback_ms = round((time.perf_counter_ns() - t0) / 1_000_000.0, 3)
 
     return {
-        "experiment": "05_dreaming_promotion",
+        "experiment": "07_offline_memory_review",
         "naive_hot_path": {
             "poison_survived": naive_poison_survived,
             "finops_audit_laundered": naive_finops_laundered,
@@ -255,12 +255,12 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "05_dreaming_promotion.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "07_offline_memory_review.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
     n = res["naive_hot_path"]
     d = res["dreaming_v1"]
     r = res["rollback_drill"]
-    print("[Experiment 05] Offline Shared Memory Review ('Dreaming') & Rollback")
+    print("[Layer 7] Offline Shared Memory Review")
     print(
         f"  Naive hot-path:  poison={n['poison_survived']} "
         f"finops_laundered={n['finops_audit_laundered']} "

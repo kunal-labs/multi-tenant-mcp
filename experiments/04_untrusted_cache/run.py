@@ -1,4 +1,4 @@
-"""Experiment 02: Locked-down cache isolation with AES-256-GCM + AAD.
+"""Layer 4 experiment: Treating the cache as untrusted storage (AES-256-GCM + AAD).
 
 Even if Redis / the cache layer itself has a key-collision bug or an attacker
 swaps ciphertext between keys, HKDF-derived scope DEKs + AEAD Associated Data
@@ -173,7 +173,7 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
         enc_ns.append(time.perf_counter_ns() - t1)
 
     return {
-        "experiment": "02_untrusted_cache_aead",
+        "experiment": "04_untrusted_cache",
         "alice_own_decrypt_ok": alice_ok,
         "attacks_rejected": sum(attacks.values()),
         "total_attacks": len(attacks),
@@ -198,9 +198,9 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "02_untrusted_cache_aead.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "04_untrusted_cache.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
-    print("[Experiment 02] Locked-Down Cache Isolation (AES-256-GCM + AAD)")
+    print("[Layer 4] Untrusted Cache")
     print(f"  Alice own decrypt OK: {res['alice_own_decrypt_ok']}")
     print(f"  Attacks rejected:     {res['attacks_rejected']}/{res['total_attacks']}")
     for k, v in res["attacks"].items():

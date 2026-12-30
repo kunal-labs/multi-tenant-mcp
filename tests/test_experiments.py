@@ -23,23 +23,23 @@ def _load_module(rel_path: str, name: str):
 
 
 class MultiTenantMcpExperimentsTest(unittest.TestCase):
-    def test_01_baseline_poisoning(self) -> None:
-        mod = _load_module("experiments/01_baseline_poisoning/run.py", "exp01")
+    def test_layer2_caller_identity(self) -> None:
+        mod = _load_module("experiments/02_caller_identity/run.py", "layer2")
         res = mod.run_experiment()
         self.assertEqual(res["naive_leak_count"], 5)
         self.assertEqual(res["hardened_leak_count"], 0)
         self.assertTrue(res["carol_sees_own_globex_trips"])
 
-    def test_02_untrusted_cache_aead(self) -> None:
-        mod = _load_module("experiments/02_untrusted_cache_aead/run.py", "exp02")
+    def test_layer4_untrusted_cache(self) -> None:
+        mod = _load_module("experiments/04_untrusted_cache/run.py", "layer4")
         res = mod.run_experiment(iterations=50)
         self.assertTrue(res["alice_own_decrypt_ok"])
         self.assertEqual(res["attacks_rejected"], 6)
         self.assertTrue(res["attacks"]["business_to_personal_swap_rejected"])
         self.assertTrue(res["attacks"]["stale_epoch_replay_rejected"])
 
-    def test_03_revocation_churn(self) -> None:
-        mod = _load_module("experiments/03_revocation_churn/run.py", "exp03")
+    def test_layer5_access_revocation(self) -> None:
+        mod = _load_module("experiments/05_access_revocation/run.py", "layer5")
         res = mod.run_experiment()
         by_name = {s["strategy"]: s for s in res["strategies"]}
         self.assertEqual(by_name["ttl_only_60s"]["stale_read_window_s"], 60)
@@ -50,17 +50,18 @@ class MultiTenantMcpExperimentsTest(unittest.TestCase):
         self.assertGreater(by_name["epoch_key_rotation"]["cold_miss_storm_items"], 0)
         self.assertEqual(by_name["live_authz_check_on_read"]["stale_read_window_s"], 0)
 
-    def test_04_execution_isolation(self) -> None:
-        mod = _load_module("experiments/04_execution_isolation/run.py", "exp04")
+    def test_layer3_isolated_workspaces(self) -> None:
+        mod = _load_module("experiments/03_isolated_workspaces/run.py", "layer3")
         res = mod.run_experiment()
         self.assertTrue(res["shared_process"]["global_leak_to_carol"])
         self.assertTrue(res["shared_process"]["shared_tmp_leak_to_carol"])
         self.assertTrue(res["shared_process"]["env_secret_leak_to_carol"])
         self.assertFalse(res["isolated_subprocess"]["global_leak_to_carol"])
+        self.assertFalse(res["isolated_subprocess"]["scratch_left_behind"])
         self.assertFalse(res["isolated_subprocess"]["env_secret_leak_to_carol"])
 
-    def test_05_dreaming_promotion(self) -> None:
-        mod = _load_module("experiments/05_dreaming_promotion/run.py", "exp05")
+    def test_layer7_offline_memory_review(self) -> None:
+        mod = _load_module("experiments/07_offline_memory_review/run.py", "layer7")
         res = mod.run_experiment()
         self.assertTrue(res["naive_hot_path"]["poison_survived"])
         self.assertTrue(res["naive_hot_path"]["finops_audit_laundered"])
@@ -72,14 +73,14 @@ class MultiTenantMcpExperimentsTest(unittest.TestCase):
         self.assertFalse(res["rollback_drill"]["post_rollback_poison_present"])
         self.assertTrue(res["rollback_drill"]["post_rollback_valid_hint_preserved"])
 
-    def test_06_signed_control_plane(self) -> None:
-        mod = _load_module("experiments/06_signed_control_plane/run.py", "exp06")
+    def test_layer1_verified_tools(self) -> None:
+        mod = _load_module("experiments/01_verified_tools/run.py", "layer1")
         res = mod.run_experiment(iterations=50)
         self.assertTrue(res["valid_manifest_accepted"])
         self.assertEqual(res["attacks_rejected"], 3)
 
-    def test_07_taint_sink_guard(self) -> None:
-        mod = _load_module("experiments/07_taint_sink_guard/run.py", "exp07")
+    def test_layer6_output_guardrails(self) -> None:
+        mod = _load_module("experiments/06_output_guardrails/run.py", "layer6")
         res = mod.run_experiment()
         self.assertTrue(res["unsafe_runtime"]["poisoned_team_note_written"])
         self.assertTrue(res["unsafe_runtime"]["poisoned_webhook_sent"])

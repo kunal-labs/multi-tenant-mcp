@@ -1,4 +1,4 @@
-"""Experiment 06: Verified tool definitions (Ed25519-signed tools/list manifests).
+"""Layer 1 experiment: Verified tool definitions (signed tools/list manifests).
 
 Simulates a compromised MCP server attempting to mutate the `lookup_trips`
 tool description at runtime to trick the LLM into including Alice's Personal
@@ -67,7 +67,7 @@ def run_experiment(iterations: int = 500) -> Dict[str, Any]:
     }
 
     return {
-        "experiment": "06_signed_control_plane",
+        "experiment": "01_verified_tools",
         "valid_manifest_accepted": valid_accepted,
         "manifest_sha256_prefix": signed["sha256"][:16],
         "attacks_rejected": sum(attacks.values()),
@@ -86,10 +86,10 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "06_signed_control_plane.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "01_verified_tools.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
     lat = res["verify_latency_us"]
-    print("[Experiment 06] Verified Tool Definitions (Ed25519)")
+    print("[Layer 1] Verified Tool Definitions")
     print(f"  Valid manifest accepted: {res['valid_manifest_accepted']} (sha256:{res['manifest_sha256_prefix']}...)")
     print(f"  Attacks rejected:        {res['attacks_rejected']}/{res['total_attacks']}")
     for k, v in res["attacks"].items():

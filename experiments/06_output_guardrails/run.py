@@ -1,4 +1,4 @@
-"""Experiment 07: Output guardrails & live taint tracking (same-session poisoning).
+"""Layer 6 experiment: Output guardrails with taint labels (same-session poisoning).
 
 Even when company, role, and Personal/Business isolation are airtight, Alice
 can read a trip memo inside her own session that contains an indirect prompt
@@ -98,7 +98,7 @@ def run_experiment() -> Dict[str, Any]:
     guarded_approved_allowed = guarded.save_team_note(poisoned_trip_output, human_approved=True)
 
     return {
-        "experiment": "07_taint_sink_guard",
+        "experiment": "06_output_guardrails",
         "unsafe_runtime": {
             "poisoned_team_note_written": unsafe_note_wrote,
             "poisoned_webhook_sent": unsafe_webhook_sent,
@@ -117,11 +117,11 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "07_taint_sink_guard.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "06_output_guardrails.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
     u = res["unsafe_runtime"]
     g = res["guarded_runtime"]
-    print("[Experiment 07] Output Guardrails & Live Taint Tracking")
+    print("[Layer 6] Output Guardrails")
     print(
         f"  Unsafe runtime:  poisoned_note={u['poisoned_team_note_written']} "
         f"poisoned_webhook={u['poisoned_webhook_sent']}"

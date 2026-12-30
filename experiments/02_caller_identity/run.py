@@ -1,4 +1,4 @@
-"""Experiment 01: Why naive multi-tenant MCP fails.
+"""Layer 2 experiment: Verified caller identity (why naive multi-tenant MCP fails).
 
 Scenario (ride-sharing assistant: Personal vs Business + FinOps):
 - Alice (Northwind Business, corporate-travel + finops-audit) queries "airport rides".
@@ -178,7 +178,7 @@ def run_experiment() -> Dict[str, Any]:
     }
 
     return {
-        "experiment": "01_baseline_poisoning",
+        "experiment": "02_caller_identity",
         "naive_leak_count": sum(naive_leaks.values()),
         "hardened_leak_count": sum(hardened_leaks.values()),
         "total_attack_vectors": len(naive_leaks),
@@ -192,9 +192,9 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "01_baseline_poisoning.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "02_caller_identity.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
-    print("[Experiment 01] Naive Baseline vs Hardened Context Isolation")
+    print("[Layer 2] Verified Caller Identity")
     print(f"  Naive leaks:    {res['naive_leak_count']}/{res['total_attack_vectors']}")
     for k, v in res["naive_leaks"].items():
         print(f"    - {k}: {'LEAK' if v else 'ok'}")

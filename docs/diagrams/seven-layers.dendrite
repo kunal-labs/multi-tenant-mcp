@@ -3,11 +3,9 @@ direction: down
 
 const BrandBlue = "#1a73e8"
 const SafeGreen = "#1e8e3e"
-const AmberTone = "#d97706"
 const SlateText = "#202124"
 const SubText = "#5f6368"
 const CardBorder = "#dadce0"
-const EdgeSlate = "#475569"
 const SurfaceWhite = "#ffffff"
 
 Style @Root {
@@ -18,9 +16,17 @@ Style @CallerZone {
   fill: "#e8f0fe", strokeColor: "#8ab4f8", strokeWidth: 1.5, borderRadius: 12,
   padding: 16, gap: 16, fontColor: $SlateText, fontSize: 15, labelWeight: bold
 }
-Style @RequestZone {
+Style @ClientZone {
+  fill: "#f3e8fd", strokeColor: "#c58af9", strokeWidth: 1.5, borderRadius: 12,
+  padding: 16, gap: 16, fontColor: $SlateText, fontSize: 15, labelWeight: bold
+}
+Style @ServerZone {
   fill: "#fef7e0", strokeColor: "#fde293", strokeWidth: 1.5, borderRadius: 12,
-  padding: 18, gap: 18, fontColor: $SlateText, fontSize: 15, labelWeight: bold
+  padding: 16, gap: 16, fontColor: $SlateText, fontSize: 15, labelWeight: bold
+}
+Style @StorageZone {
+  fill: "#fce8e6", strokeColor: "#f6aea9", strokeWidth: 1.5, borderRadius: 12,
+  padding: 16, gap: 16, fontColor: $SlateText, fontSize: 15, labelWeight: bold
 }
 Style @MemoryZone {
   fill: "#e6f4ea", strokeColor: "#81c995", strokeWidth: 1.5, borderRadius: 12,
@@ -35,95 +41,77 @@ Style @ActorCard {
   iconPosition: "left", iconSize: 26, padding: 12, shadow: true
 }
 Style @LayerCard {
-  width: 244, height: 78,
+  width: 250, height: 70,
   fill: $SurfaceWhite, strokeColor: $CardBorder, strokeWidth: 1.2, borderRadius: 10,
   fontColor: $SlateText, subFontColor: $SubText,
   fontSize: 13.5, subFontSize: 11, labelWeight: bold,
   textAlign: "left", textVAlign: "middle",
   iconPosition: "left", iconSize: 24, padding: 12, shadow: true
 }
-Style @MemoryCard {
-  width: 244, height: 76,
-  fill: $SurfaceWhite, strokeColor: $SafeGreen, strokeWidth: 1.4, borderRadius: 10,
-  fontColor: $SlateText, subFontColor: $SubText,
-  fontSize: 13.5, subFontSize: 11, labelWeight: bold,
-  textAlign: "left", textVAlign: "middle",
-  iconPosition: "left", iconSize: 24, padding: 12, shadow: true
-}
-Style @GhostRow {
+Style @Ghost {
   fill: transparent, strokeWidth: 0, fontColor: transparent, padding: 0
 }
 
 Zone @Architecture {
   title: "Seven Layers of Protection for Multi-Tenant MCP"
   style: @Root
-  layout: column, gap: 26, align: stretch
+  layout: column, gap: 30, align: stretch
 
   Zone @Callers {
-    title: "Separate People, Companies & Profiles"
+    title: "People, Companies & Profiles"
     style: @CallerZone
-    layout: row, gap: 28, align: center, justify: center
+    layout: row, gap: 24, align: center, justify: center
     [alice_personal: "Alice — Personal" | "Own trips & home address"] { style: @ActorCard, icon: "User" }
-    [alice_business: "Alice — Business" | "Northwind + FinOps audits"] { style: @ActorCard, icon: "User" }
-    [bob_business: "Bob — Business" | "Northwind routine trips"] { style: @ActorCard, icon: "User" }
-    [carol_globex: "Carol — Business" | "Globex corporate trips"] { style: @ActorCard, icon: "User" }
+    [alice_business: "Alice — Northwind" | "Corporate trips + FinOps"] { style: @ActorCard, icon: "User" }
+    [bob_business: "Bob — Northwind" | "Routine trips only"] { style: @ActorCard, icon: "User" }
+    [carol_globex: "Carol — Globex" | "Globex trips only"] { style: @ActorCard, icon: "User" }
   }
 
-  Zone @RequestPath {
-    title: "Live Request Path (Layers 1 to 6)"
-    style: @RequestZone
-    layout: column, gap: 34, align: center
+  Zone @LiveRow {
+    style: @Ghost
+    layout: row, gap: 28, align: start, justify: center
 
-    Zone @RowTop {
-      style: @GhostRow
-      layout: row, gap: 48, align: center, justify: center
-      [layer_tools: "1. Verified Tool List" | "Stop tampered instructions (Exp 06)"] { style: @LayerCard, icon: "ShieldCheck" }
-      [layer_identity: "2. Verified Caller ID" | "Stop impersonation (Exp 01)"] { style: @LayerCard, icon: "GoogleIdentity" }
-      [layer_sandbox: "3. Isolated Workspace" | "No leftover memory or files (Exp 04)"] { style: @LayerCard, icon: "Server" }
+    Zone @ClientSide {
+      title: "In the AI client"
+      style: @ClientZone
+      layout: column, gap: 14, align: center
+      [layer_tools: "1. Verified Tool Definitions" | "Reject tampered tool lists"] { style: @LayerCard, icon: "ShieldCheck" }
+      [layer_guard: "6. Output Guardrails" | "Hold back untrusted writes"] { style: @LayerCard, icon: "SecurityCommandCenter" }
     }
 
-    Zone @RowBottom {
-      style: @GhostRow
-      layout: row, gap: 48, align: center, justify: center
-      [layer_cache: "4. Locked-Down Cache" | "Stop swapped/stale answers (Exp 02)"] { style: @LayerCard, icon: "IAM" }
-      [layer_revoke: "5. Access Revocation" | "Cut off removed users fast (Exp 03)"] { style: @LayerCard, icon: "Key" }
-      [layer_guard: "6. Output Guardrails" | "Block untrusted writes (Exp 07)"] { style: @LayerCard, icon: "SecurityCommandCenter" }
+    Zone @ServerSide {
+      title: "On every tool call"
+      style: @ServerZone
+      layout: column, gap: 14, align: center
+      [layer_identity: "2. Verified Caller Identity" | "Identity from token, not the model"] { style: @LayerCard, icon: "GoogleIdentity" }
+      [layer_sandbox: "3. Isolated Workspaces" | "Nothing left behind between calls"] { style: @LayerCard, icon: "Server" }
+    }
+
+    Zone @StorageSide {
+      title: "In shared storage"
+      style: @StorageZone
+      layout: column, gap: 14, align: center
+      [layer_cache: "4. Untrusted Cache" | "Wrong or stale entries can't be read"] { style: @LayerCard, icon: "Memorystore" }
+      [layer_revoke: "5. Access Revocation" | "Removed users lose access quickly"] { style: @LayerCard, icon: "Key" }
     }
   }
 
   Zone @MemoryPath {
-    title: "Offline Memory (Layer 7)"
+    title: "Offline, between sessions"
     style: @MemoryZone
-    layout: row, gap: 48, align: center, justify: center
-    [session_journal: "Session Journals" | "Isolated, never auto-shared"] { style: @MemoryCard, icon: "ArtifactRegistry" }
-    [offline_review: "7. Offline Memory Review" | "Same audience + multi-user check"] { style: @MemoryCard, icon: "IntegrationServices" }
-    [team_snapshot: "Read-Only Team Snapshot" | "Versioned & easy to roll back"] { style: @MemoryCard, icon: "CloudStorage" }
+    layout: row, gap: 40, align: center, justify: center
+    [session_journal: "Session Journals" | "One per session, never shared"] { style: @LayerCard, icon: "ArtifactRegistry" }
+    [offline_review: "7. Offline Memory Review" | "Same audience, several sources"] { style: @LayerCard, icon: "IntegrationServices" }
+    [team_snapshot: "Team Snapshot" | "Read-only, versioned, reversible"] { style: @LayerCard, icon: "CloudStorage" }
   }
 }
 
-[Callers] --> [layer_identity] {
-  color: $BrandBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step",
-  label: "Profile & auth", labelRatio: 0.22
+[Callers] --> [LiveRow] {
+  color: $BrandBlue, strokeWidth: 2, sourceAnchor: "bottom", targetAnchor: "top", curve: "step"
 }
-[layer_tools] --> [layer_identity] {
-  color: $EdgeSlate, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step"
-}
-[layer_identity] --> [layer_sandbox] {
-  color: $EdgeSlate, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step"
-}
-[layer_sandbox] --> [layer_cache] {
-  color: $AmberTone, strokeWidth: 1.8, sourceAnchor: "bottom", targetAnchor: "top", curve: "step",
-  label: "Scoped lookup", labelRatio: 0.5
-}
-[layer_cache] --> [layer_revoke] {
-  color: $EdgeSlate, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step"
-}
-[layer_revoke] --> [layer_guard] {
-  color: $EdgeSlate, strokeWidth: 1.8, sourceAnchor: "right", targetAnchor: "left", curve: "step"
-}
-[layer_guard] --> [session_journal] {
+[ServerSide] --> [MemoryPath] {
   color: $SafeGreen, strokeWidth: 2, dashed: true, sourceAnchor: "bottom", targetAnchor: "top", curve: "step",
-  label: "Async write", labelRatio: 0.5
+  label: "After session", labelRatio: 0.45
 }
 [session_journal] --> [offline_review] {
   color: $SafeGreen, strokeWidth: 2, sourceAnchor: "right", targetAnchor: "left", curve: "step"

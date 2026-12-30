@@ -1,4 +1,4 @@
-"""Experiment 04: Execution isolation TCB trade-offs.
+"""Layer 3 experiment: Isolated workspaces for tool execution.
 
 Runs the `parse_trip_export` tool across two local execution modes:
   1. SHARED PROCESS: fast, zero cold start, but a module global variable,
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as td:
         "line_count": len(export_text.splitlines()),
         "leaked_global": prior_global,
         "leaked_env": leaked_env,
-        "scratch_scope": "private-per-call",
+        "scratch_dir": td,
     }))
 """
 
@@ -124,8 +124,10 @@ def run_experiment() -> Dict[str, Any]:
             shared_ns.append(time.perf_counter_ns() - t0)
 
         t_cold = time.perf_counter_ns()
-        _isolated_parse(export_text, write_secret=secret)
+        alice_isolated = _isolated_parse(export_text, write_secret=secret)
         cold_ms = _ms(time.perf_counter_ns() - t_cold)
+        # The private scratch folder must be gone once the worker exits.
+        iso_tmp_leak = Path(alice_isolated["scratch_dir"]).exists()
 
         carol_isolated = _isolated_parse(export_text)
         iso_ns: List[int] = []
@@ -139,7 +141,7 @@ def run_experiment() -> Dict[str, Any]:
             _SHARED_TMP_FILE.unlink()
 
     return {
-        "experiment": "04_execution_isolation",
+        "experiment": "03_isolated_workspaces",
         "shared_process": {
             "global_leak_to_carol": secret in carol_shared["leaked_global"],
             "shared_tmp_leak_to_carol": secret in carol_shared["leaked_tmp_file"],
@@ -149,6 +151,7 @@ def run_experiment() -> Dict[str, Any]:
         },
         "isolated_subprocess": {
             "global_leak_to_carol": secret in carol_isolated["leaked_global"],
+            "scratch_left_behind": iso_tmp_leak,
             "env_secret_leak_to_carol": bool(carol_isolated["leaked_env"]),
             "cold_start_ms": cold_ms,
             "mean_latency_ms": _ms(int(statistics.mean(iso_ns))),
@@ -165,11 +168,11 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "04_execution_isolation.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "03_isolated_workspaces.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
     sp = res["shared_process"]
     iso = res["isolated_subprocess"]
-    print("[Experiment 04] Execution Isolation TCB Trade-offs")
+    print("[Layer 3] Isolated Workspaces")
     print(
         f"  Shared process:      global_leak={sp['global_leak_to_carol']} "
         f"tmp_leak={sp['shared_tmp_leak_to_carol']} env_leak={sp['env_secret_leak_to_carol']} "
@@ -177,6 +180,7 @@ def main() -> None:
     )
     print(
         f"  Isolated subprocess: global_leak={iso['global_leak_to_carol']} "
+        f"tmp_leak={iso['scratch_left_behind']} "
         f"env_leak={iso['env_secret_leak_to_carol']} cold={iso['cold_start_ms']}ms "
         f"mean={iso['mean_latency_ms']}ms p99={iso['p99_latency_ms']}ms"
     )

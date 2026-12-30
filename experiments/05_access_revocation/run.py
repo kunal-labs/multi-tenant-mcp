@@ -1,4 +1,4 @@
-"""Experiment 03: Revocation and entitlement churn simulator.
+"""Layer 5 experiment: Access revocation strategies (arithmetic simulation, not a load test).
 
 Scenario (ride-sharing assistant):
 Northwind has a 100-person `corporate-travel` group sharing 50 cached trip
@@ -149,7 +149,7 @@ def run_experiment() -> Dict[str, Any]:
     }
 
     return {
-        "experiment": "03_revocation_churn",
+        "experiment": "05_access_revocation",
         "scenario": {
             "group_size": group_size,
             "cached_items": cached_items,
@@ -164,9 +164,9 @@ def main() -> None:
     res = run_experiment()
     out_dir = ROOT / "results"
     out_dir.mkdir(exist_ok=True)
-    (out_dir / "03_revocation_churn.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    (out_dir / "05_access_revocation.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
-    print("[Experiment 03] Revocation & Entitlement Churn (100-user group, 50 cached items)")
+    print("[Layer 5] Access Revocation (simulated: 100-person group, 50 cached items, 120s)")
     for s in res["strategies"]:
         print(
             f"  - {s['strategy']:25s} | stale_window={s['stale_read_window_s']:2d}s"
