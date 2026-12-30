@@ -10,7 +10,7 @@ Think about a global ride-sharing platform like Uber, where millions of people s
 
 Now imagine adding an AI assistant built on the **Model Context Protocol (MCP)** so riders and corporate teams can ask questions like *"summarize last week's airport rides"* or parse uploaded trip exports.
 
-MCP was originally built around a single local client-to-server connection, where session state, credentials, and memory naturally belonged to one user. Serving multiple customers, internal roles, and Personal vs. Business profiles from a shared deployment changes those assumptions. Any note left in memory, cached for speed, or saved as "helpful context" can quietly cross boundaries that should stay sealed.
+MCP was not designed with multiple users, tenants, or concurrent sessions sharing the same state in mind—so isolation, credential scoping, and memory boundaries are left up to the deployment. Serving multiple customers, internal roles, and Personal vs. Business profiles from a shared service introduces requirements you have to design for explicitly. Any note left in memory, cached for speed, or saved as "helpful context" can quietly cross boundaries that should stay sealed.
 
 When that happens with AI tools, the problem is not just data exposure—it is also **context poisoning**. A stray note, a cached summary, or a hostile line hidden inside a trip memo can silently influence answers and actions for someone else, often without triggering an error message.
 
