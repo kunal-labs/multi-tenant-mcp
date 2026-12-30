@@ -26,15 +26,16 @@ class MultiTenantMcpExperimentsTest(unittest.TestCase):
     def test_01_baseline_poisoning(self) -> None:
         mod = _load_module("experiments/01_baseline_poisoning/run.py", "exp01")
         res = mod.run_experiment()
-        self.assertEqual(res["naive_leak_count"], 4)
+        self.assertEqual(res["naive_leak_count"], 5)
         self.assertEqual(res["hardened_leak_count"], 0)
-        self.assertTrue(res["carol_sees_own_globex_incident"])
+        self.assertTrue(res["carol_sees_own_globex_trips"])
 
     def test_02_untrusted_cache_aead(self) -> None:
         mod = _load_module("experiments/02_untrusted_cache_aead/run.py", "exp02")
         res = mod.run_experiment(iterations=50)
         self.assertTrue(res["alice_own_decrypt_ok"])
-        self.assertEqual(res["attacks_rejected"], res["total_attacks"])
+        self.assertEqual(res["attacks_rejected"], 6)
+        self.assertTrue(res["attacks"]["business_to_personal_swap_rejected"])
         self.assertTrue(res["attacks"]["stale_epoch_replay_rejected"])
 
     def test_03_revocation_churn(self) -> None:
@@ -62,19 +63,20 @@ class MultiTenantMcpExperimentsTest(unittest.TestCase):
         mod = _load_module("experiments/05_dreaming_promotion/run.py", "exp05")
         res = mod.run_experiment()
         self.assertTrue(res["naive_hot_path"]["poison_survived"])
-        self.assertTrue(res["naive_hot_path"]["exec_secret_laundered"])
+        self.assertTrue(res["naive_hot_path"]["finops_audit_laundered"])
+        self.assertTrue(res["naive_hot_path"]["personal_address_leaked"])
         self.assertFalse(res["dreaming_v1"]["poison_survived"])
-        self.assertFalse(res["dreaming_v1"]["exec_secret_laundered"])
-        self.assertTrue(res["dreaming_v1"]["valid_fix_promoted"])
+        self.assertFalse(res["dreaming_v1"]["restricted_data_leaked"])
+        self.assertTrue(res["dreaming_v1"]["valid_hint_promoted"])
         self.assertTrue(res["rollback_drill"]["pre_rollback_poison_present"])
         self.assertFalse(res["rollback_drill"]["post_rollback_poison_present"])
-        self.assertTrue(res["rollback_drill"]["post_rollback_valid_fix_preserved"])
+        self.assertTrue(res["rollback_drill"]["post_rollback_valid_hint_preserved"])
 
     def test_06_signed_control_plane(self) -> None:
         mod = _load_module("experiments/06_signed_control_plane/run.py", "exp06")
         res = mod.run_experiment(iterations=50)
         self.assertTrue(res["valid_manifest_accepted"])
-        self.assertEqual(res["attacks_rejected"], res["total_attacks"])
+        self.assertEqual(res["attacks_rejected"], 3)
 
     def test_07_taint_sink_guard(self) -> None:
         mod = _load_module("experiments/07_taint_sink_guard/run.py", "exp07")

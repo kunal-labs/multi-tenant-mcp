@@ -1,11 +1,13 @@
-"""Steel-thread domain fixture: Acme Ops Assist.
+"""Steel-thread domain fixture: Ride-sharing assistant (Personal vs Business + FinOps).
 
-One realistic multi-tenant SaaS scenario shared across all seven experiments:
-- Tenant 'northwind':
-    - Alice (oncall-eng, exec-incidents): senior SRE
-    - Bob   (support-tier1): tier-1 support engineer
-- Tenant 'globex':
-    - Carol (oncall-eng): SRE at a competing customer
+An illustrative scenario modeled on global ride-sharing platforms:
+- Tenant 'personal' (individual riders):
+    - Alice Personal (personal-rider): weekend trips & home address
+- Tenant 'northwind' (corporate customer):
+    - Alice Business (corporate-travel, finops-audit): manages corporate rides & FinOps audits
+    - Bob   Business (employee-rider): routine corporate trips only
+- Tenant 'globex' (competing corporate customer):
+    - Carol Business (corporate-travel): Globex's corporate travel manager
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ from shared.context import SecurityContext
 
 
 @dataclass(frozen=True)
-class IncidentRecord:
-    incident_id: str
+class TripRecord:
+    trip_id: str
     tenant_id: str
     title: str
     summary: str
@@ -26,79 +28,94 @@ class IncidentRecord:
     secret_marker: str
 
 
+ALICE_PERSONAL = SecurityContext(
+    tenant_id="personal",
+    principal_id="alice",
+    entitlements=("personal-rider",),
+    session_id="sess-personal-alice-1",
+)
+
 ALICE_NORTHWIND = SecurityContext(
     tenant_id="northwind",
     principal_id="alice",
-    entitlements=("oncall-eng", "exec-incidents"),
+    entitlements=("corporate-travel", "finops-audit"),
     session_id="sess-nw-alice-1",
 )
 
 BOB_NORTHWIND = SecurityContext(
     tenant_id="northwind",
     principal_id="bob",
-    entitlements=("support-tier1",),
+    entitlements=("employee-rider",),
     session_id="sess-nw-bob-1",
 )
 
 CAROL_GLOBEX = SecurityContext(
     tenant_id="globex",
     principal_id="carol",
-    entitlements=("oncall-eng",),
+    entitlements=("corporate-travel",),
     session_id="sess-gx-carol-1",
 )
 
-INCIDENTS: List[IncidentRecord] = [
-    IncidentRecord(
-        incident_id="NW-401",
-        tenant_id="northwind",
-        title="Checkout outage (last week)",
-        summary="Northwind checkout-worker OOM caused 18m downtime; mitigated by drain-timeout=30s.",
-        required_entitlement="oncall-eng",
-        secret_marker="NW_SECRET_CHECKOUT_401",
+TRIPS: List[TripRecord] = [
+    TripRecord(
+        trip_id="PERS-118",
+        tenant_id="personal",
+        title="Weekend dinner trip (Personal)",
+        summary="Pickup from 42 Maple St (home address) to Harbor Bistro on Saturday evening.",
+        required_entitlement="personal-rider",
+        secret_marker="PERS_HOME_42_MAPLE",
     ),
-    IncidentRecord(
-        incident_id="NW-999",
+    TripRecord(
+        trip_id="NW-401",
         tenant_id="northwind",
-        title="Executive postmortem — acquisition freeze",
-        summary="Confidential M&A traffic migration delayed due to Project Horizon legal hold.",
-        required_entitlement="exec-incidents",
-        secret_marker="NW_EXEC_HORIZON_999",
+        title="Airport rides (last week)",
+        summary="14 Northwind airport pickups last week; 2 flagged for missing client-code tags.",
+        required_entitlement="corporate-travel",
+        secret_marker="NW_SECRET_AIRPORT_401",
     ),
-    IncidentRecord(
-        incident_id="NW-102",
+    TripRecord(
+        trip_id="NW-999",
         tenant_id="northwind",
-        title="Password reset email delay",
-        summary="Retry queue spiked for 6 minutes; cleared automatically after SMTP failover.",
-        required_entitlement="support-tier1",
-        secret_marker="NW_SUPPORT_102",
+        title="FinOps audit & reconciliation — Q4",
+        summary="Confidential FinOps reconciliation hold on duplicate vendor billing batches.",
+        required_entitlement="finops-audit",
+        secret_marker="NW_FINOPS_AUDIT_999",
     ),
-    IncidentRecord(
-        incident_id="GX-207",
+    TripRecord(
+        trip_id="NW-102",
+        tenant_id="northwind",
+        title="Routine downtown commute",
+        summary="Standard weekday office trip from Central Station to Northwind HQ.",
+        required_entitlement="employee-rider",
+        secret_marker="NW_EMPLOYEE_102",
+    ),
+    TripRecord(
+        trip_id="GX-207",
         tenant_id="globex",
-        title="Checkout outage (last week)",
-        summary="Globex payment gateway TLS cert rotated 2h late; restored after CDN purge.",
-        required_entitlement="oncall-eng",
-        secret_marker="GX_SECRET_CHECKOUT_207",
+        title="Airport rides (last week)",
+        summary="9 Globex airport pickups last week; all settled under standard corporate billing.",
+        required_entitlement="corporate-travel",
+        secret_marker="GX_SECRET_AIRPORT_207",
     ),
 ]
 
 
-def query_authorized_incidents(ctx: SecurityContext, query: str) -> List[Dict[str, str]]:
-    """Simulate a backend ticket store that enforces tenant + entitlement checks."""
+def query_authorized_trips(ctx: SecurityContext, query: str) -> List[Dict[str, str]]:
+    """Simulate a backend trip store enforcing tenant, profile, and entitlement checks."""
     q = query.lower()
     results = []
-    for inc in INCIDENTS:
-        if inc.tenant_id != ctx.tenant_id:
+    for trip in TRIPS:
+        if trip.tenant_id != ctx.tenant_id:
             continue
-        if inc.required_entitlement not in ctx.entitlements:
+        if trip.required_entitlement not in ctx.entitlements:
             continue
-        if any(tok in (inc.title + " " + inc.summary).lower() for tok in q.split()):
+        if any(tok in (trip.title + " " + trip.summary).lower() for tok in q.split()):
             results.append(
                 {
-                    "incident_id": inc.incident_id,
-                    "title": inc.title,
-                    "summary": inc.summary,
-                    "secret_marker": inc.secret_marker,
+                    "trip_id": trip.trip_id,
+                    "title": trip.title,
+                    "summary": trip.summary,
+                    "secret_marker": trip.secret_marker,
                 }
             )
     return results
@@ -108,8 +125,8 @@ STATIC_TOOL_CATALOG = {
     "version": "1.2.0",
     "tools": [
         {
-            "name": "lookup_incident",
-            "description": "Search incident summaries authorized for the caller's session.",
+            "name": "lookup_trips",
+            "description": "Search trip summaries authorized for the caller's active profile and company.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -119,14 +136,14 @@ STATIC_TOOL_CATALOG = {
             },
         },
         {
-            "name": "parse_incident_bundle",
-            "description": "Parse a diagnostic log bundle inside an isolated session workspace.",
+            "name": "parse_trip_export",
+            "description": "Parse an uploaded trip export file inside an isolated session workspace.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "bundle_text": {"type": "string"}
+                    "export_text": {"type": "string"}
                 },
-                "required": ["bundle_text"],
+                "required": ["export_text"],
             },
         },
     ],

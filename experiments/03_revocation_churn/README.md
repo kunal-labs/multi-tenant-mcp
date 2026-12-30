@@ -1,23 +1,28 @@
-# Experiment 03: Revocation & Entitlement Churn
+# Experiment 03: Access Revocation & Entitlement Churn
 
-Models rotating one engineer (**Alice**) off a 100-person `oncall-eng` group that shares 50 cached incident summaries over a 120-second window, comparing four strategies:
+## Why This Layer Matters
+Strong isolation at write time is not enough if removed users can keep reading cached corporate data long after changing roles or leaving a company.
 
-- **TTL only (`60s`)**
-- **Short-lease capability token (`10s`)**
-- **Epoch-based key rotation**
-- **Live authorization check on every read**
+## The Naive Design
+Rely purely on long cache TTLs (for example, `60s` or longer) without re-checking membership or rotating keys—leaving an open window where a revoked user still sees cached trips.
 
-Reports both per-read authorization RPCs and control-plane token/key refresh RPCs, plus the combinatorial key-space difference between exact entitlement-set keys ($2^N$) and per-group epoch keys ($N$).
+## How We Fix It
+Compare four practical options when **Alice** leaves Northwind's 100-person `corporate-travel` group sharing 50 cached trip summaries:
+- **TTL only (`60s`)** — zero per-read RPCs, long stale window.
+- **Short-lease capability token (`10s`)** — shrinks the stale window while trading periodic token renewals (`1,200` over 120s).
+- **Epoch-based key rotation** — immediate `0s` cutoff with a one-time cold-miss storm (`50` items) and `99` key fetches.
+- **Live authorization check on every read** — `0s` stale window with high per-read RPC load (`12,000`).
+
+Also compares key-space growth for 12 independent groups (`4,096` worst-case exact combinations vs. `12` per-group epoch keys).
 
 ## Run
 
-Prerequisite: run `make build` (or `pip install -r requirements.txt`).
+Prerequisite: `make build` (or `pip install -r requirements.txt`).
 
 ```bash
 python3 experiments/03_revocation_churn/run.py
 ```
 
 ## Expected Output
-
-- Writes structured results to `results/03_revocation_churn.json`.
-- Prints stale-read windows, cold-miss storm counts, per-read RPCs, refresh RPCs, and key-space growth (`4096` vs `12` for 12 groups).
+- Writes `results/03_revocation_churn.json`.
+- Prints stale-read windows, cold-miss storm counts, per-read RPCs, refresh RPCs, and key-space growth.

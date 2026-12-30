@@ -1,8 +1,9 @@
-"""Experiment 02: Untrusted cache isolation with AES-256-GCM + AAD.
+"""Experiment 02: Locked-down cache isolation with AES-256-GCM + AAD.
 
 Even if Redis / the cache layer itself has a key-collision bug or an attacker
 swaps ciphertext between keys, HKDF-derived scope DEKs + AEAD Associated Data
-(tenant_id, entitlement_hash, tool_version, taint) guarantee decrypt fails closed.
+(tenant_id, entitlement_hash, tool_version, taint, expected_epoch) guarantee
+decryption fails closed.
 
 Also benchmarks plaintext vs AES-256-GCM+AAD latency across 1,000 iterations.
 """
@@ -25,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 from shared.context import Scope, TaintLevel
 from shared.crypto import EncryptedEnvelope, blind_cache_key, decrypt_for_scope, encrypt_for_scope
-from shared.domain import ALICE_NORTHWIND, BOB_NORTHWIND, CAROL_GLOBEX
+from shared.domain import ALICE_NORTHWIND, ALICE_PERSONAL, BOB_NORTHWIND, CAROL_GLOBEX
 
 
 class AdversarialCache:
@@ -55,37 +56,38 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
     hmac_key = os.urandom(32)
     cache = AdversarialCache()
 
-    alice_key = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "checkout"})
-    carol_key = blind_cache_key(hmac_key, CAROL_GLOBEX, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "checkout"})
-    bob_key = blind_cache_key(hmac_key, BOB_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "checkout"})
-    alice_v1_key = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.0.0", {"query": "checkout"})
+    alice_biz_key = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "airport"})
+    alice_personal_key = blind_cache_key(hmac_key, ALICE_PERSONAL, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "airport"})
+    carol_key = blind_cache_key(hmac_key, CAROL_GLOBEX, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "airport"})
+    bob_key = blind_cache_key(hmac_key, BOB_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "airport"})
+    alice_v1_key = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.0.0", {"query": "airport"})
 
     payload = json.dumps(
         {
-            "incident_id": "NW-401",
-            "summary": "Northwind checkout-worker OOM caused 18m downtime; mitigated by drain-timeout=30s.",
-            "secret_marker": "NW_SECRET_CHECKOUT_401",
+            "trip_id": "NW-401",
+            "summary": "14 Northwind airport pickups last week; 2 flagged for missing client-code tags.",
+            "secret_marker": "NW_SECRET_AIRPORT_401",
         }
     ).encode("utf-8")
 
-    # Alice stores legitimate v1.2.0 ciphertext under her blind key.
+    # Alice (Business) stores legitimate v1.2.0 ciphertext under her blind key.
     alice_env = encrypt_for_scope(
         master_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, payload
     )
-    cache.put(alice_key, alice_env)
+    cache.put(alice_biz_key, alice_env)
 
-    # Sanity check: Alice can decrypt her own entry.
+    # Sanity check: Alice Business can decrypt her own entry.
     alice_ok = (
         decrypt_for_scope(
-            master_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, cache.get(alice_key)
+            master_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, cache.get(alice_biz_key)
         )
         == payload
     )
 
     attacks: Dict[str, bool] = {}
 
-    # Attack 1: Untrusted cache swaps Alice's (Northwind) ciphertext into Carol's (Globex) lookup key.
-    cache.swap(alice_key, carol_key)
+    # Attack 1: Untrusted cache swaps Northwind ciphertext into Globex lookup key.
+    cache.swap(alice_biz_key, carol_key)
     try:
         decrypt_for_scope(
             master_key, CAROL_GLOBEX, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, cache.get(carol_key)
@@ -94,8 +96,8 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
     except InvalidTag:
         attacks["cross_tenant_swap_rejected"] = True
 
-    # Attack 2: Untrusted cache swaps Alice's (oncall-eng) ciphertext into Bob's (support-tier1) key.
-    cache.swap(alice_key, bob_key)
+    # Attack 2: Untrusted cache swaps Alice (corporate-travel + finops-audit) into Bob (employee-rider).
+    cache.swap(alice_biz_key, bob_key)
     try:
         decrypt_for_scope(
             master_key, BOB_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, cache.get(bob_key)
@@ -104,7 +106,17 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
     except InvalidTag:
         attacks["intra_tenant_rbac_swap_rejected"] = True
 
-    # Attack 3: Replay an old tool_version=1.0.0 entry when caller expects 1.2.0.
+    # Attack 3: Untrusted cache swaps Alice's Business ciphertext into her Personal profile key.
+    cache.swap(alice_biz_key, alice_personal_key)
+    try:
+        decrypt_for_scope(
+            master_key, ALICE_PERSONAL, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TAINTED_TOOL_OUTPUT, cache.get(alice_personal_key)
+        )
+        attacks["business_to_personal_swap_rejected"] = False
+    except InvalidTag:
+        attacks["business_to_personal_swap_rejected"] = True
+
+    # Attack 4: Replay an old tool_version=1.0.0 entry when caller expects 1.2.0.
     old_env = encrypt_for_scope(
         master_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.0.0", TaintLevel.TAINTED_TOOL_OUTPUT, payload
     )
@@ -117,7 +129,7 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
     except InvalidTag:
         attacks["stale_tool_version_replay_rejected"] = True
 
-    # Attack 4: Attempt to relabel TAINTED_TOOL_OUTPUT ciphertext as TRUSTED_STATIC.
+    # Attack 5: Attempt to relabel TAINTED_TOOL_OUTPUT ciphertext as TRUSTED_STATIC.
     try:
         decrypt_for_scope(
             master_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", TaintLevel.TRUSTED_STATIC, alice_env
@@ -126,7 +138,7 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
     except InvalidTag:
         attacks["taint_downgrade_tamper_rejected"] = True
 
-    # Attack 5: Stale epoch replay — cache serves epoch=1 envelope after rotation to expected_epoch=2.
+    # Attack 6: Stale epoch replay — cache serves epoch=1 envelope after rotation to expected_epoch=2.
     try:
         decrypt_for_scope(
             master_key,
@@ -142,17 +154,17 @@ def run_experiment(iterations: int = 1000) -> Dict[str, Any]:
         attacks["stale_epoch_replay_rejected"] = True
 
     # --- Latency benchmark (plaintext dict lookup vs blind key + HKDF + AES-GCM decrypt) ---
-    plain_cache: Dict[str, bytes] = {"checkout": payload}
+    plain_cache: Dict[str, bytes] = {"airport": payload}
     plain_ns: List[int] = []
     enc_ns: List[int] = []
 
     for _ in range(iterations):
         t0 = time.perf_counter_ns()
-        _ = plain_cache["checkout"]
+        _ = plain_cache["airport"]
         plain_ns.append(time.perf_counter_ns() - t0)
 
         t1 = time.perf_counter_ns()
-        k = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "checkout"})
+        k = blind_cache_key(hmac_key, ALICE_NORTHWIND, Scope.ENTITLEMENT_SET, "1.2.0", {"query": "airport"})
         env = cache.get(k)
         assert env is not None
         _ = decrypt_for_scope(
@@ -188,7 +200,7 @@ def main() -> None:
     out_dir.mkdir(exist_ok=True)
     (out_dir / "02_untrusted_cache_aead.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
-    print("[Experiment 02] Untrusted Cache Isolation (AES-256-GCM + AAD)")
+    print("[Experiment 02] Locked-Down Cache Isolation (AES-256-GCM + AAD)")
     print(f"  Alice own decrypt OK: {res['alice_own_decrypt_ok']}")
     print(f"  Attacks rejected:     {res['attacks_rejected']}/{res['total_attacks']}")
     for k, v in res["attacks"].items():

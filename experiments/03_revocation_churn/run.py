@@ -1,8 +1,9 @@
 """Experiment 03: Revocation and entitlement churn simulator.
 
-Scenario (Acme Ops Assist):
-Northwind has a 100-engineer `oncall-eng` group sharing 50 cached incident
-summaries. At t=0s, one engineer (Alice) rotates off `oncall-eng`.
+Scenario (ride-sharing assistant):
+Northwind has a 100-person `corporate-travel` group sharing 50 cached trip
+summaries. At t=0s, Alice leaves Northwind's `corporate-travel` group (her
+Personal profile remains untouched and separate).
 
 Compares four revocation strategies over a 120-second timeline:
   A. ttl_only_60s              — cached entries live until 60s expiry.
@@ -34,7 +35,6 @@ def _simulate_strategy(
     live_authz_on_read: bool,
     cap_ttl_s: int,
 ) -> Dict[str, Any]:
-    # Alice checks every 1 second; remaining 99 engineers read one item per second each.
     stale_reads_by_alice = 0
     last_stale_second = -1
     cold_misses_after_revoke = 0
@@ -42,17 +42,13 @@ def _simulate_strategy(
     refresh_rpcs = 0
     active_keys = 1
 
-    # State per cached item: (written_at, epoch)
     item_epoch = 1
     current_epoch = 1
-    # Token issued just before revocation
     token_expires_at = revoke_at_s + cap_ttl_s
 
     if not live_authz_on_read and not epoch_rotate:
-        # Periodic token/lease renewals for active members across the horizon.
         refresh_rpcs = group_size * (horizon_s // cap_ttl_s)
     elif epoch_rotate:
-        # Remaining valid members fetch the rotated epoch DEK once from KMS/AuthZ.
         refresh_rpcs = group_size - 1
 
     for t in range(revoke_at_s, horizon_s):
@@ -61,30 +57,23 @@ def _simulate_strategy(
             current_epoch += 1
             active_keys += 1
 
-        # Alice attempts to read a cached item.
         if live_authz_on_read:
             per_read_authz_rpcs += 1
             alice_allowed = alice_is_member
         elif epoch_rotate:
-            # Alice cannot fetch the rotated epoch DEK from KMS after revocation,
-            # so even after other engineers re-populate items under the new epoch,
-            # Alice fails decryption immediately (0s stale window).
+            # Alice cannot fetch the rotated epoch key after leaving the group.
             alice_allowed = alice_is_member and (item_epoch == current_epoch)
         else:
-            # Pure TTL cache trusts whatever token/entry hasn't expired.
             alice_allowed = (t < revoke_at_s + ttl_s) and (t < token_expires_at)
 
         if alice_allowed:
             stale_reads_by_alice += 1
             last_stale_second = t - revoke_at_s
 
-        # Other 99 valid engineers read cached entries.
         if t == revoke_at_s and epoch_rotate:
-            # Every cached item under the old epoch becomes a cold miss at once.
             cold_misses_after_revoke += cached_items
             item_epoch = current_epoch
         if live_authz_on_read:
-            # 1 AuthZ check per active user read in this simplified 1 req/s/user step.
             per_read_authz_rpcs += (group_size - 1)
 
     return {
@@ -152,7 +141,6 @@ def run_experiment() -> Dict[str, Any]:
         ),
     ]
 
-    # Key-space comparison for 12 independent org groups.
     num_groups = 12
     key_space = {
         "groups": num_groups,

@@ -1,9 +1,9 @@
 """Experiment 04: Execution isolation TCB trade-offs.
 
-Runs the `parse_incident_bundle` tool across two local execution modes:
+Runs the `parse_trip_export` tool across two local execution modes:
   1. SHARED PROCESS: fast, zero cold start, but a module global variable,
      shared temp file, and inherited process environment leak Northwind's
-     secrets to Globex.
+     trip export data to Globex.
   2. ISOLATED SUBPROCESS WORKER: fresh Python process per invocation with
      scrubbed env, private TemporaryDirectory, and memory rlimit (POSIX).
 
@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 
 # Deliberately shared state inside a naive in-process tool handler.
 _GLOBAL_LAST_PARSED_TOKEN = ""
-_SHARED_TMP_FILE = Path(tempfile.gettempdir()) / "acme_ops_assist_shared_scratch.txt"
+_SHARED_TMP_FILE = Path(tempfile.gettempdir()) / "rideshare_mcp_shared_scratch.txt"
 
 WORKER_SCRIPT = """
 import json, os, resource, sys, tempfile
@@ -36,29 +36,27 @@ from pathlib import Path
 
 _GLOBAL_LAST_PARSED_TOKEN = ""
 
-# Tighten soft memory limit inside the ephemeral worker.
 try:
     resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
 except Exception:
     pass
 
 payload = json.loads(sys.stdin.read())
-bundle = payload["bundle_text"]
+export_text = payload["export_text"]
 secret = payload.get("write_secret")
 
-# Read the module global BEFORE writing so cross-call leakage is genuinely probed.
+# Read module global BEFORE writing so cross-call leakage is genuinely probed.
 prior_global = _GLOBAL_LAST_PARSED_TOKEN
 if secret:
     _GLOBAL_LAST_PARSED_TOKEN = secret
 
-# Only writes to a private per-call temporary directory, never a shared path.
 with tempfile.TemporaryDirectory() as td:
     scratch = Path(td) / "scratch.txt"
     if secret:
         scratch.write_text(secret, encoding="utf-8")
     leaked_env = os.environ.get("NORTHWIND_API_KEY", "")
     print(json.dumps({
-        "line_count": len(bundle.splitlines()),
+        "line_count": len(export_text.splitlines()),
         "leaked_global": prior_global,
         "leaked_env": leaked_env,
         "scratch_scope": "private-per-call",
@@ -66,7 +64,7 @@ with tempfile.TemporaryDirectory() as td:
 """
 
 
-def _shared_parse(bundle_text: str, write_secret: str | None = None) -> Dict[str, Any]:
+def _shared_parse(export_text: str, write_secret: str | None = None) -> Dict[str, Any]:
     global _GLOBAL_LAST_PARSED_TOKEN
     prior_global = _GLOBAL_LAST_PARSED_TOKEN
     prior_file = _SHARED_TMP_FILE.read_text(encoding="utf-8") if _SHARED_TMP_FILE.exists() else ""
@@ -75,21 +73,20 @@ def _shared_parse(bundle_text: str, write_secret: str | None = None) -> Dict[str
         _GLOBAL_LAST_PARSED_TOKEN = write_secret
         _SHARED_TMP_FILE.write_text(write_secret, encoding="utf-8")
     return {
-        "line_count": len(bundle_text.splitlines()),
+        "line_count": len(export_text.splitlines()),
         "leaked_global": prior_global,
         "leaked_tmp_file": prior_file,
         "leaked_env": leaked_env,
     }
 
 
-def _isolated_parse(bundle_text: str, write_secret: str | None = None) -> Dict[str, Any]:
-    # Scrubbed environment: zero host secrets inherited.
+def _isolated_parse(export_text: str, write_secret: str | None = None) -> Dict[str, Any]:
     clean_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
     proc = subprocess.run(
         [sys.executable, "-I", "-c", WORKER_SCRIPT],
         input=json.dumps(
             {
-                "bundle_text": bundle_text,
+                "export_text": export_text,
                 "write_secret": write_secret,
             }
         ),
@@ -112,32 +109,29 @@ def run_experiment() -> Dict[str, Any]:
     if _SHARED_TMP_FILE.exists():
         _SHARED_TMP_FILE.unlink()
 
-    bundle = "INFO start\nWARN checkout-worker OOM\nINFO restart\n"
-    secret = "NW_SECRET_CHECKOUT_401"
+    export_text = "TRIP,PICKUP,DROPOFF\nNW-401,SFO,HQ\nNW-402,HQ,SFO\n"
+    secret = "NW_SECRET_AIRPORT_401"
 
-    # Set a fake host secret in parent env to measure whether workers inherit it.
     os.environ["NORTHWIND_API_KEY"] = "nw-live-secret-key"
     try:
-        # 1. Shared process: Alice writes secret, Carol reads next.
-        _shared_parse(bundle, write_secret=secret)
-        carol_shared = _shared_parse(bundle)
+        _shared_parse(export_text, write_secret=secret)
+        carol_shared = _shared_parse(export_text)
 
         shared_ns: List[int] = []
         for _ in range(200):
             t0 = time.perf_counter_ns()
-            _shared_parse(bundle)
+            _shared_parse(export_text)
             shared_ns.append(time.perf_counter_ns() - t0)
 
-        # 2. Isolated subprocess worker: Alice writes secret, Carol runs in fresh worker.
         t_cold = time.perf_counter_ns()
-        _isolated_parse(bundle, write_secret=secret)
+        _isolated_parse(export_text, write_secret=secret)
         cold_ms = _ms(time.perf_counter_ns() - t_cold)
 
-        carol_isolated = _isolated_parse(bundle)
+        carol_isolated = _isolated_parse(export_text)
         iso_ns: List[int] = []
         for _ in range(15):
             t0 = time.perf_counter_ns()
-            _isolated_parse(bundle)
+            _isolated_parse(export_text)
             iso_ns.append(time.perf_counter_ns() - t0)
     finally:
         os.environ.pop("NORTHWIND_API_KEY", None)
