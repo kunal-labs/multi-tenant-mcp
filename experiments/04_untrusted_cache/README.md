@@ -1,4 +1,4 @@
-# Layer 4: Treat the Cache as Untrusted Storage
+# Layer 4: A Cache That Can't Hand Out the Wrong Answer
 
 On Tuesday morning, Alice asks Ryde's in-app assistant, *"show my trips last week."* That afternoon, at work, she asks Northwind's travel assistant exactly the same question. Both go through Ryde's shared answer cache.
 
@@ -30,9 +30,9 @@ Northwind gets only Alice's Business trips. A deliberately misbehaving cache the
 - an entry whose stored stamp was edited
 - an entry from before the group's key was changed
 
-**Why it's built this way.** Fixing the key closes the bug you know about. Locking entries protects against the ones you don't: a typo in the key builder, two services sharing one cache, or an old entry after an upgrade. Keys are per person-and-profile or per group, never per combination of groups. That keeps the key count small and means removing someone from a group only requires changing that group's key ([Layer 5](../05_access_revocation/README.md)).
+Fixing the key closes the bug you know about. Locking entries protects against the ones you don't: a typo in the key builder, two services sharing one cache, or an old entry after an upgrade. Keys are per person-and-profile or per group, never per combination of groups. That keeps the key count small and means removing someone from a group only requires changing that group's key ([Layer 5](../05_access_revocation/README.md)).
 
-**The cost.** Tens of microseconds per lookup, compared with an in-memory dictionary. A real shared cache also adds a network round trip, which isn't part of this comparison. Answers are only reused within the same profile and group.
+Each lookup takes tens of microseconds longer than an in-memory dictionary. A real shared cache also adds a network round trip, which isn't part of this comparison. Answers are only reused within the same profile and group.
 
 ## Things to try
 

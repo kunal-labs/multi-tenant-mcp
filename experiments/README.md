@@ -1,6 +1,22 @@
 # Experiments
 
-Each folder lets you see one layer of protection fail and then hold, using the Ryde example from the [main write-up](../README.md). Every experiment runs in a few seconds, prints a short story of what happened, and writes its full results to `results/<name>.json`.
+Each folder lets you see one layer of protection fail and then hold, using the Ryde example from the [main write-up](../README.md). Every experiment runs in a few seconds, prints a short account of what happened, and writes its full results to `results/<name>.json`.
+
+## Ryde
+
+Ryde is a fictional ride-sharing platform. It runs one MCP server that two kinds of assistant call: Ryde's own in-app assistant, which riders use for their Personal trips, and business customers' own agents, such as Northwind's internal travel assistant. Every request, Personal or Business, from any company, lands on the same server.
+
+| Person | Profile | What they use | Card on file |
+| :--- | :--- | :--- | :--- |
+| **Alice** | Personal | Ryde's in-app assistant | Her own Visa •••• 4242, home pickup at 42 Maple St |
+| **Alice** | Business at Northwind (travel admin) | Northwind's travel assistant | Her Northwind company card •••• 8811 |
+| **Bob** | Business at Northwind (sales) | Takes rides to client meetings and adds trip notes | Northwind company card •••• 5519; his own Mastercard •••• 7730 on his Personal profile |
+| **Priya** | Business at Northwind (takes over as travel admin) | Northwind's travel assistant | Northwind company card •••• 3307 |
+| **Carol** | Business at Globex (travel admin) | Globex's own agent, connected to the same Ryde server | Globex company card •••• 6024 |
+
+Cards only ever appear as brand plus last four digits; full card numbers stay with Ryde's payment processor.
+
+Ryde's server offers three tools: `search_trips` finds trips, notes and charges for the current profile; `create_trip_report` builds a PDF using Ryde's shared report engine; and `move_trip_payment` moves a trip between the Personal and Business profile. Northwind's assistant also has its own `post_to_chat` tool for the company chat.
 
 ## Before you start
 
@@ -31,13 +47,13 @@ Each folder's README ends with a few things to try, such as removing a check or 
 
 | Layer | Folder | What you'll see |
 | :--- | :--- | :--- |
-| 1. Verified tool definitions | [01_verified_tools](01_verified_tools/README.md) | Five ways to tamper with a tool list, all accepted by a naive client and rejected by one that checks a signature and version |
-| 2. Verified caller identity | [02_caller_identity](02_caller_identity/README.md) | Six leaks between companies, roles and profiles when the server trusts the tool call, none when identity comes from a signed pass |
-| 3. Isolated workspaces | [03_isolated_workspaces](03_isolated_workspaces/README.md) | Alice's personal receipt ends up in Northwind's report, then doesn't once each report gets a fresh worker |
-| 4. Untrusted cache | [04_untrusted_cache](04_untrusted_cache/README.md) | Alice's Personal trips served to her Business profile, then six wrong entries that can't be opened |
-| 5. Access revocation | [05_access_revocation](05_access_revocation/README.md) | How long Alice keeps access after leaving a role, and what each way of cutting her off costs |
-| 6. Output guardrails | [06_output_guardrails](06_output_guardrails/README.md) | A hidden instruction in a trip note moves money and posts data; labelling the note doesn't stop it, session tracking does |
-| 7. Offline memory review | [07_offline_memory_review](07_offline_memory_review/README.md) | A poisoned note, an admin-only note and a Personal address kept out of team memory, and a repeated bad tip removed |
+| 1. Tool definitions you can verify | [01_verified_tools](01_verified_tools/README.md) | Five ways to tamper with a tool list, all accepted by a naive client and rejected by one that checks a signature and version |
+| 2. Identity from credentials | [02_caller_identity](02_caller_identity/README.md) | Six leaks between companies, roles and profiles when the server trusts the tool call, none when identity comes from a signed pass |
+| 3. Workspaces that are thrown away | [03_isolated_workspaces](03_isolated_workspaces/README.md) | Alice's personal receipt ends up in Northwind's report, then doesn't once each report gets a fresh worker |
+| 4. A cache that can't hand out the wrong answer | [04_untrusted_cache](04_untrusted_cache/README.md) | Alice's Personal trips served to her Business profile, then six wrong entries that can't be opened |
+| 5. Taking back access | [05_access_revocation](05_access_revocation/README.md) | How long Alice keeps access after leaving a role, and what each way of cutting her off costs |
+| 6. Guarding actions after untrusted input | [06_output_guardrails](06_output_guardrails/README.md) | A hidden instruction in a trip note moves money and posts data; labelling the note doesn't stop it, session tracking does |
+| 7. Shared memory built offline | [07_offline_memory_review](07_offline_memory_review/README.md) | A poisoned note, an admin-only note and a Personal address kept out of team memory, and a repeated bad tip removed |
 
 ## Timings
 

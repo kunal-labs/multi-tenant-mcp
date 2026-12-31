@@ -128,7 +128,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("06_output_guardrails", res)
-    print("Layer 6: Output guardrails")
+    print("Layer 6: Guarding actions after untrusted input")
     if mode in ("naive", "both"):
         heading("Naive: no guardrail")
         _print(res["naive"])

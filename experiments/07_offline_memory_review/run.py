@@ -121,7 +121,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("07_offline_memory_review", res)
-    print("Layer 7: Offline shared memory review")
+    print("Layer 7: Shared memory built offline")
     if mode in ("naive", "both"):
         n = res["naive"]
         heading("Naive: every session writes straight into team memory")

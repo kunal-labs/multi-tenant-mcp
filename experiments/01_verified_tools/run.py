@@ -121,7 +121,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("01_verified_tools", res)
-    print("Layer 1: Verified tool definitions")
+    print("Layer 1: Tool definitions you can verify")
     if mode in ("naive", "both"):
         heading("Naive client: accepts any tool list")
         for name, accepted in res["naive_accepted"].items():

@@ -139,7 +139,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("03_isolated_workspaces", res)
-    print("Layer 3: Isolated workspaces")
+    print("Layer 3: Workspaces that are thrown away")
     if mode in ("naive", "both"):
         n = res["naive"]
         heading("Naive: one long-lived report process")

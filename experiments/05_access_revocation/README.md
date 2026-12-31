@@ -1,4 +1,4 @@
-# Layer 5: Access Revocation
+# Layer 5: Taking Back Access That Was Already Granted
 
 In March, Alice moves from travel admin to the sales team and Priya takes over. At 10:00 Northwind removes Alice's admin role. At 10:01 Alice asks Northwind's travel assistant, *"what did the team spend on travel this month?"* How long does she keep getting an answer covering everyone's company cards, and what does cutting her off cost the rest of the team?
 
@@ -26,9 +26,9 @@ The simulation: 100 people share 50 cached admin answers for two minutes after A
 | Passes last 10s + change the group key on removal | about 2s | 50 | 0 | 1,200 | 99 |
 | Check permissions on every request | 0s | 0 | 12,000 | 0 | 0 |
 
-**How the key change works.** Every group's cache key has a version number ([Layer 4](../04_untrusted_cache/README.md)), and every pass records the versions it was issued under. When Alice leaves the admin group, the version goes up and is published to Ryde's servers. Anything cached under the old version can't be opened, passes carrying the old version are refused, and the other 99 members renew their pass once. Pass renewals count all 100 members; Alice's renewals are refused but still count as calls.
+Every group's cache key has a version number ([Layer 4](../04_untrusted_cache/README.md)), and every pass records the versions it was issued under. When Alice leaves the admin group, the version goes up and is published to Ryde's servers. Anything cached under the old version can't be opened, passes carrying the old version are refused, and the other 99 members renew their pass once. Pass renewals count all 100 members; Alice's renewals are refused but still count as calls.
 
-**Why combine them.** Each option has a downside. Checking every request is precise but expensive. Expiry alone is cheap but leaves a gap. A key change cuts off quickly but makes everyone refill the cache and renew their pass early, on top of their normal renewals. Short passes for everyday use plus a key change when someone leaves gives a fast cutoff only when it's needed.
+Each option has a downside. Checking every request is precise but expensive. Expiry alone is cheap but leaves a gap. A key change cuts off quickly but makes everyone refill the cache and renew their pass early, on top of their normal renewals. Short passes for everyday use plus a key change when someone leaves gives a fast cutoff only when it's needed.
 
 One key per group also keeps the numbers manageable: 12 groups need 12 keys, while one key per combination of groups could need up to 4,096.
 

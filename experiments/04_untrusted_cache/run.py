@@ -213,7 +213,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("04_untrusted_cache", res)
-    print("Layer 4: Treat the cache as untrusted storage")
+    print("Layer 4: A cache that can't hand out the wrong answer")
     if mode in ("naive", "both"):
         heading("Naive: cache key is (person, question), plain-text answers")
         leaked = res["naive"]["business_gets_personal_answer"]

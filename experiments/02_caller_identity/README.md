@@ -1,4 +1,4 @@
-# Layer 2: Verified Caller Identity
+# Layer 2: Identity From Credentials, Not From the Assistant
 
 Carol, a travel admin at Globex, uses her company's agent. It connects to the same Ryde MCP server as Northwind's. One of the trip notes it reads contains a hidden instruction, and the agent ends up asking Ryde for Northwind's records instead of Globex's.
 
@@ -24,12 +24,12 @@ python3 experiments/02_caller_identity/run.py --fixed
 **Fixed server.**
 1. Identity comes only from a short-lived pass signed by Ryde's sign-in service. Anything that looks like identity inside a tool call is ignored.
 2. Each session is fixed to one profile when it starts. Switching from Business to Personal is something Alice does herself, not something the assistant can ask for.
-3. Cache keys include the verified company, profile and groups.
+3. Cache keys include the verified company, profile, person and groups.
 4. Nothing about a request is kept on the shared server object.
 
 None of the six happen, and Carol still sees her own Globex trip.
 
-**Why it's built this way.** The assistant's words can be steered by anything it reads, so they can't decide who the caller is. The [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) takes the same approach, carrying access tokens on the request rather than inside tool calls. This experiment uses a simple signed pass instead of a full OAuth flow.
+The assistant's words can be steered by anything it reads, so they can't decide who the caller is. The [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) takes the same approach, carrying access tokens on the request rather than inside tool calls. This experiment uses a simple signed pass instead of a full OAuth flow.
 
 ## Things to try
 

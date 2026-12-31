@@ -127,7 +127,7 @@ def main() -> None:
     a = res["assumptions"]
     c = res["concrete_check"]
     rows = res["strategies"]
-    print("Layer 5: Access revocation")
+    print("Layer 5: Taking back access that was already granted")
     if mode in ("naive", "both"):
         heading("Changing the group key on its own")
         outcome(not c["key_change_only"].startswith("refused"),

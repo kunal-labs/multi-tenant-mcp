@@ -152,7 +152,7 @@ def main() -> None:
     mode = parse_mode(__doc__.splitlines()[0])
     res = run_experiment()
     save("02_caller_identity", res)
-    print("Layer 2: Verified caller identity")
+    print("Layer 2: Identity from credentials, not from the assistant")
     if mode in ("naive", "both"):
         heading("Naive server: trusts the company named in the tool call")
         for text, leaked in res["naive_leaks"].items():
