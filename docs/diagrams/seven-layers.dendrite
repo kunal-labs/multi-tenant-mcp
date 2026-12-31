@@ -33,12 +33,12 @@ Style @MemoryZone {
   padding: 16, gap: 16, fontColor: $SlateText, fontSize: 15, labelWeight: bold
 }
 Style @ActorCard {
-  width: 210, height: 64,
+  width: 196, height: 64,
   fill: $SurfaceWhite, strokeColor: $CardBorder, strokeWidth: 1, borderRadius: 8,
   fontColor: $SlateText, subFontColor: $SubText,
-  fontSize: 14, subFontSize: 11.5, labelWeight: bold,
+  fontSize: 13, subFontSize: 11.5, labelWeight: bold,
   textAlign: "left", textVAlign: "middle",
-  iconPosition: "left", iconSize: 26, padding: 12, shadow: true
+  iconPosition: "left", iconSize: 22, padding: 10, shadow: true
 }
 Style @LayerCard {
   width: 250, height: 70,
@@ -58,13 +58,14 @@ Zone @Architecture {
   layout: column, gap: 30, align: stretch
 
   Zone @Callers {
-    title: "People, Companies & Profiles"
+    title: "Ryde riders and business customers"
     style: @CallerZone
-    layout: row, gap: 24, align: center, justify: center
-    [alice_personal: "Alice — Personal" | "Own trips & home address"] { style: @ActorCard, icon: "User" }
-    [alice_business: "Alice — Northwind" | "Corporate trips + FinOps"] { style: @ActorCard, icon: "User" }
-    [bob_business: "Bob — Northwind" | "Routine trips only"] { style: @ActorCard, icon: "User" }
-    [carol_globex: "Carol — Globex" | "Globex trips only"] { style: @ActorCard, icon: "User" }
+    layout: row, gap: 10, align: center, justify: center
+    [alice_personal: "Alice — Personal" | "Visa •••• 4242"] { style: @ActorCard, icon: "User" }
+    [alice_business: "Alice — Northwind" | "Travel admin"] { style: @ActorCard, icon: "User" }
+    [bob_business: "Bob — Northwind" | "Sales"] { style: @ActorCard, icon: "User" }
+    [priya_business: "Priya — Northwind" | "New travel admin"] { style: @ActorCard, icon: "User" }
+    [carol_globex: "Carol — Globex" | "Travel admin"] { style: @ActorCard, icon: "User" }
   }
 
   Zone @LiveRow {
@@ -72,19 +73,19 @@ Zone @Architecture {
     layout: row, gap: 28, align: start, justify: center
 
     Zone @ClientSide {
-      title: "In the AI client"
+      title: "In the assistant"
       style: @ClientZone
       layout: column, gap: 14, align: center
       [layer_tools: "1. Verified Tool Definitions" | "Reject tampered tool lists"] { style: @LayerCard, icon: "ShieldCheck" }
-      [layer_guard: "6. Output Guardrails" | "Hold back untrusted writes"] { style: @LayerCard, icon: "SecurityCommandCenter" }
+      [layer_guard: "6. Output Guardrails" | "Ask before risky actions"] { style: @LayerCard, icon: "SecurityCommandCenter" }
     }
 
     Zone @ServerSide {
-      title: "On every tool call"
+      title: "On Ryde's MCP server"
       style: @ServerZone
       layout: column, gap: 14, align: center
-      [layer_identity: "2. Verified Caller Identity" | "Identity from token, not the model"] { style: @LayerCard, icon: "GoogleIdentity" }
-      [layer_sandbox: "3. Isolated Workspaces" | "Nothing left behind between calls"] { style: @LayerCard, icon: "Server" }
+      [layer_identity: "2. Verified Caller Identity" | "From a signed pass, not the assistant"] { style: @LayerCard, icon: "GoogleIdentity" }
+      [layer_sandbox: "3. Isolated Workspaces" | "A fresh worker for every report"] { style: @LayerCard, icon: "Server" }
     }
 
     Zone @StorageSide {

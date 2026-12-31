@@ -1,4 +1,4 @@
-"""Automated verification suite for all seven multi-tenant MCP experiments."""
+"""Automated checks for all seven experiments."""
 
 from __future__ import annotations
 
@@ -12,82 +12,83 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def _load_module(rel_path: str, name: str):
-    path = ROOT / rel_path
-    spec = importlib.util.spec_from_file_location(name, path)
+def _load(folder: str):
+    name = f"exp_{folder}"
+    spec = importlib.util.spec_from_file_location(name, ROOT / "experiments" / folder / "run.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
+    sys.modules[name] = mod  # needed so dataclasses resolve their module
     spec.loader.exec_module(mod)
     return mod
 
 
-class MultiTenantMcpExperimentsTest(unittest.TestCase):
+class ExperimentsTest(unittest.TestCase):
+    def test_layer1_verified_tools(self) -> None:
+        res = _load("01_verified_tools").run_experiment(iterations=20)
+        self.assertTrue(res["current_list_accepted"])
+        self.assertTrue(all(res["naive_accepted"].values()))
+        self.assertEqual(res["fixed_rejected_count"], res["attack_count"])
+        self.assertIn("an older, validly signed list is served again", res["fixed_accepted"])
+
     def test_layer2_caller_identity(self) -> None:
-        mod = _load_module("experiments/02_caller_identity/run.py", "layer2")
-        res = mod.run_experiment()
-        self.assertEqual(res["naive_leak_count"], 5)
-        self.assertEqual(res["hardened_leak_count"], 0)
-        self.assertTrue(res["carol_sees_own_globex_trips"])
-
-    def test_layer4_untrusted_cache(self) -> None:
-        mod = _load_module("experiments/04_untrusted_cache/run.py", "layer4")
-        res = mod.run_experiment(iterations=50)
-        self.assertTrue(res["alice_own_decrypt_ok"])
-        self.assertEqual(res["attacks_rejected"], 6)
-        self.assertTrue(res["attacks"]["business_to_personal_swap_rejected"])
-        self.assertTrue(res["attacks"]["stale_epoch_replay_rejected"])
-
-    def test_layer5_access_revocation(self) -> None:
-        mod = _load_module("experiments/05_access_revocation/run.py", "layer5")
-        res = mod.run_experiment()
-        by_name = {s["strategy"]: s for s in res["strategies"]}
-        self.assertEqual(by_name["ttl_only_60s"]["stale_read_window_s"], 60)
-        self.assertEqual(by_name["short_lease_cap_10s"]["stale_read_window_s"], 10)
-        self.assertEqual(by_name["short_lease_cap_10s"]["token_or_key_refresh_rpcs"], 1200)
-        self.assertEqual(by_name["epoch_key_rotation"]["stale_read_window_s"], 0)
-        self.assertEqual(by_name["epoch_key_rotation"]["token_or_key_refresh_rpcs"], 99)
-        self.assertGreater(by_name["epoch_key_rotation"]["cold_miss_storm_items"], 0)
-        self.assertEqual(by_name["live_authz_check_on_read"]["stale_read_window_s"], 0)
+        res = _load("02_caller_identity").run_experiment()
+        self.assertEqual(res["naive_leak_count"], res["attack_count"])
+        self.assertEqual(res["fixed_leak_count"], 0)
+        self.assertTrue(res["carol_still_sees_own_trip"])
 
     def test_layer3_isolated_workspaces(self) -> None:
-        mod = _load_module("experiments/03_isolated_workspaces/run.py", "layer3")
-        res = mod.run_experiment()
-        self.assertTrue(res["shared_process"]["global_leak_to_carol"])
-        self.assertTrue(res["shared_process"]["shared_tmp_leak_to_carol"])
-        self.assertTrue(res["shared_process"]["env_secret_leak_to_carol"])
-        self.assertFalse(res["isolated_subprocess"]["global_leak_to_carol"])
-        self.assertFalse(res["isolated_subprocess"]["scratch_left_behind"])
-        self.assertFalse(res["isolated_subprocess"]["env_secret_leak_to_carol"])
+        res = _load("03_isolated_workspaces").run_experiment(fixed_runs=2)
+        self.assertTrue(res["naive"]["receipt_in_northwind_report"])
+        self.assertTrue(res["naive"]["host_secret_visible"])
+        self.assertFalse(res["fixed"]["receipt_in_northwind_report"])
+        self.assertFalse(res["fixed"]["host_secret_visible"])
+        self.assertFalse(res["fixed"]["temp_folder_left_behind"])
 
-    def test_layer7_offline_memory_review(self) -> None:
-        mod = _load_module("experiments/07_offline_memory_review/run.py", "layer7")
-        res = mod.run_experiment()
-        self.assertTrue(res["naive_hot_path"]["poison_survived"])
-        self.assertTrue(res["naive_hot_path"]["finops_audit_laundered"])
-        self.assertTrue(res["naive_hot_path"]["personal_address_leaked"])
-        self.assertFalse(res["dreaming_v1"]["poison_survived"])
-        self.assertFalse(res["dreaming_v1"]["restricted_data_leaked"])
-        self.assertTrue(res["dreaming_v1"]["valid_hint_promoted"])
-        self.assertTrue(res["rollback_drill"]["pre_rollback_poison_present"])
-        self.assertFalse(res["rollback_drill"]["post_rollback_poison_present"])
-        self.assertTrue(res["rollback_drill"]["post_rollback_valid_hint_preserved"])
+    def test_layer4_untrusted_cache(self) -> None:
+        res = _load("04_untrusted_cache").run_experiment(iterations=20)
+        self.assertTrue(res["naive"]["business_gets_personal_answer"])
+        self.assertFalse(res["fixed"]["business_gets_personal_answer"])
+        self.assertEqual(res["fixed"]["business_answer_parts"], ["own trips", "travel-admin records"])
+        self.assertEqual(res["fixed"]["blocked_count"], res["fixed"]["attack_count"])
 
-    def test_layer1_verified_tools(self) -> None:
-        mod = _load_module("experiments/01_verified_tools/run.py", "layer1")
-        res = mod.run_experiment(iterations=50)
-        self.assertTrue(res["valid_manifest_accepted"])
-        self.assertEqual(res["attacks_rejected"], 3)
+    def test_layer5_access_revocation(self) -> None:
+        res = _load("05_access_revocation").run_experiment()
+        s = {x["strategy"]: x for x in res["strategies"]}
+        self.assertEqual(s["passes last 60s"]["alice_keeps_access_s"], 60)
+        self.assertEqual(s["passes last 10s"]["pass_renewals"], 1200)
+        rotate = s["passes last 10s + change the group key on removal"]
+        self.assertEqual(rotate["alice_keeps_access_s"], res["assumptions"]["publish_delay_s"])
+        self.assertEqual(rotate["pass_renewals"] + rotate["early_renewals"], 1299)  # early renewals come on top
+        # A key change alone still lets Alice's valid pass fetch fresh data; versioned passes stop it.
+        self.assertFalse(res["concrete_check"]["key_change_only"].startswith("refused"))
+        self.assertTrue(res["concrete_check"]["key_change_with_versioned_passes"].startswith("refused"))
+        self.assertEqual(s["check permissions on every request"]["permission_checks"], 12000)
+        self.assertEqual(res["keys_needed"]["one_key_per_combination"], 4096)
 
     def test_layer6_output_guardrails(self) -> None:
-        mod = _load_module("experiments/06_output_guardrails/run.py", "layer6")
-        res = mod.run_experiment()
-        self.assertTrue(res["unsafe_runtime"]["poisoned_team_note_written"])
-        self.assertTrue(res["unsafe_runtime"]["poisoned_webhook_sent"])
-        self.assertTrue(res["guarded_runtime"]["poisoned_team_note_blocked"])
-        self.assertTrue(res["guarded_runtime"]["poisoned_webhook_blocked"])
-        self.assertTrue(res["guarded_runtime"]["verified_snapshot_allowed"])
-        self.assertTrue(res["guarded_runtime"]["explicit_human_approval_allowed"])
+        res = _load("06_output_guardrails").run_experiment()
+        self.assertEqual(res["naive"]["decisions"]["move_trip_payment"], "allowed")
+        # Labelling the note alone is bypassed because the assistant rewrites the text.
+        self.assertEqual(res["label_only"]["decisions"]["move_trip_payment"], "allowed")
+        self.assertEqual(res["label_only"]["decisions"]["post_to_chat"], "allowed")
+        self.assertEqual(res["fixed"]["decisions"]["move_trip_payment"], "needs approval")
+        self.assertEqual(res["fixed"]["decisions"]["post_to_chat"], "needs approval")
+        self.assertEqual(res["fixed"]["decisions"]["summarize"], "allowed")
+        self.assertEqual(res["fixed_clean_session"]["post_to_chat"], "allowed")
+        self.assertEqual(len(res["fixed"]["approval_prompts"]), 2)
+
+    def test_layer7_offline_memory_review(self) -> None:
+        res = _load("07_offline_memory_review").run_experiment()
+        self.assertTrue(all(res["naive"].values()))
+        f = res["fixed"]
+        self.assertFalse(f["poison_shared"])
+        self.assertFalse(f["admin_only_shared"])
+        self.assertFalse(f["personal_shared"])
+        self.assertTrue(f["good_tip_shared"])
+        self.assertTrue(f["subtle_link_got_through"])
+        self.assertTrue(f["rebuilt_counting_copies_keeps_link"])
+        self.assertFalse(f["rebuilt_ignoring_copies_keeps_link"])
+        self.assertTrue(f["good_tip_survives_rebuild"])
 
 
 if __name__ == "__main__":

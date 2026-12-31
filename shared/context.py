@@ -1,9 +1,12 @@
-"""Security context, scopes, taint levels, and short-lease capability tokens."""
+"""Verified identity for the Ryde example: who is calling, in which profile, with which groups.
+
+The identity always comes from Ryde's sign-in service, never from text the AI
+assistant writes. Experiments receive it as a short-lived, signed pass.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import Enum
+from dataclasses import dataclass, replace
 import hashlib
 import hmac
 import json
@@ -11,125 +14,80 @@ import time
 from typing import Tuple
 
 
-class Scope(str, Enum):
-    GLOBAL_IMMUTABLE = "global_immutable"
-    TENANT = "tenant"
-    ENTITLEMENT_SET = "entitlement_set"
-    PRINCIPAL = "principal"
-    SESSION = "session"
-
-
-class TaintLevel(str, Enum):
-    TRUSTED_STATIC = "trusted_static"
-    VERIFIED_SNAPSHOT = "verified_snapshot"
-    TAINTED_USER = "tainted_user"
-    TAINTED_TOOL_OUTPUT = "tainted_tool_output"
-
-
 @dataclass(frozen=True)
-class SecurityContext:
-    """Immutable, out-of-band identity injected by the auth layer (never the LLM)."""
+class Caller:
+    """A verified caller: one person, in one profile, for one session."""
 
-    tenant_id: str
-    principal_id: str
-    entitlements: Tuple[str, ...]
+    tenant_id: str  # "personal:alice" for a Personal profile, or a company such as "northwind"
+    principal_id: str  # the person, e.g. "alice"
+    groups: Tuple[str, ...]  # e.g. ("employee", "travel-admin")
     session_id: str
 
     @property
-    def entitlement_hash(self) -> str:
-        canonical = ",".join(sorted(set(self.entitlements)))
-        return hashlib.sha256(f"{self.tenant_id}:{canonical}".encode("utf-8")).hexdigest()[:16]
+    def profile(self) -> str:
+        return "personal" if self.tenant_id.startswith("personal:") else "business"
 
-    def scope_key(self, scope: Scope) -> str:
-        if scope is Scope.GLOBAL_IMMUTABLE:
-            return "global_immutable"
-        if scope is Scope.TENANT:
-            return f"tenant:{self.tenant_id}"
-        if scope is Scope.ENTITLEMENT_SET:
-            return f"ent:{self.tenant_id}:{self.entitlement_hash}"
-        if scope is Scope.PRINCIPAL:
-            return f"principal:{self.tenant_id}:{self.principal_id}"
-        if scope is Scope.SESSION:
-            return f"session:{self.tenant_id}:{self.principal_id}:{self.session_id}"
-        raise ValueError(f"Unsupported scope: {scope}")
+    def owner_key(self) -> str:
+        """Key scope for data that belongs to this person in this profile only."""
+        return f"owner:{self.tenant_id}:{self.principal_id}"
+
+    def group_key(self, group: str) -> str:
+        """Key scope for data shared by one group inside one company."""
+        if group not in self.groups:
+            raise PermissionError(f"{self.principal_id} is not in group {group!r}")
+        return f"group:{self.tenant_id}:{group}"
+
+    def without_group(self, group: str) -> "Caller":
+        return replace(self, groups=tuple(g for g in self.groups if g != group))
 
 
 @dataclass(frozen=True)
-class CapabilityToken:
-    """Sender-constrained, short-lease capability token scoped to one tool audience."""
+class Pass:
+    """Short-lived signed pass issued by the sign-in service for one tool."""
 
     tenant_id: str
     principal_id: str
-    entitlements: Tuple[str, ...]
+    groups: Tuple[str, ...]
     session_id: str
-    audience: str
+    tool: str
     issued_at: float
     expires_at: float
-    signature: str
+    signature: str = ""
 
-    def is_expired(self, now: float | None = None) -> bool:
-        return (time.time() if now is None else now) >= self.expires_at
-
-    def canonical_payload(self) -> bytes:
+    def payload(self) -> bytes:
         data = {
             "tenant_id": self.tenant_id,
             "principal_id": self.principal_id,
-            "entitlements": sorted(set(self.entitlements)),
+            "groups": sorted(set(self.groups)),
             "session_id": self.session_id,
-            "audience": self.audience,
+            "tool": self.tool,
             "issued_at": round(self.issued_at, 6),
             "expires_at": round(self.expires_at, 6),
         }
         return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
-def mint_capability(
-    signing_key: bytes,
-    ctx: SecurityContext,
-    audience: str,
-    ttl_seconds: float = 30.0,
-    now: float | None = None,
-) -> CapabilityToken:
+def issue_pass(signing_key: bytes, caller: Caller, tool: str, ttl_seconds: float = 300.0, now: float | None = None) -> Pass:
     issued = time.time() if now is None else now
-    token = CapabilityToken(
-        tenant_id=ctx.tenant_id,
-        principal_id=ctx.principal_id,
-        entitlements=tuple(sorted(set(ctx.entitlements))),
-        session_id=ctx.session_id,
-        audience=audience,
+    unsigned = Pass(
+        tenant_id=caller.tenant_id,
+        principal_id=caller.principal_id,
+        groups=tuple(sorted(set(caller.groups))),
+        session_id=caller.session_id,
+        tool=tool,
         issued_at=issued,
         expires_at=issued + ttl_seconds,
-        signature="",
     )
-    sig = hmac.new(signing_key, token.canonical_payload(), hashlib.sha256).hexdigest()
-    return CapabilityToken(
-        tenant_id=token.tenant_id,
-        principal_id=token.principal_id,
-        entitlements=token.entitlements,
-        session_id=token.session_id,
-        audience=token.audience,
-        issued_at=token.issued_at,
-        expires_at=token.expires_at,
-        signature=sig,
-    )
+    sig = hmac.new(signing_key, unsigned.payload(), hashlib.sha256).hexdigest()
+    return replace(unsigned, signature=sig)
 
 
-def verify_capability(
-    signing_key: bytes,
-    token: CapabilityToken,
-    expected_audience: str,
-    now: float | None = None,
-) -> SecurityContext:
-    if token.audience != expected_audience:
-        raise PermissionError(f"Audience mismatch: {token.audience!r} != {expected_audience!r}")
-    if token.is_expired(now=now):
-        raise PermissionError("Capability token expired")
-    expected_sig = hmac.new(signing_key, token.canonical_payload(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected_sig, token.signature):
-        raise PermissionError("Invalid capability token signature")
-    return SecurityContext(
-        tenant_id=token.tenant_id,
-        principal_id=token.principal_id,
-        entitlements=token.entitlements,
-        session_id=token.session_id,
-    )
+def verify_pass(signing_key: bytes, p: Pass, tool: str, now: float | None = None) -> Caller:
+    if p.tool != tool:
+        raise PermissionError(f"Pass is for {p.tool!r}, not {tool!r}")
+    if (time.time() if now is None else now) >= p.expires_at:
+        raise PermissionError("Pass has expired")
+    expected = hmac.new(signing_key, p.payload(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, p.signature):
+        raise PermissionError("Pass signature is invalid")
+    return Caller(p.tenant_id, p.principal_id, p.groups, p.session_id)
